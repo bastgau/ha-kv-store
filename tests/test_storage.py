@@ -1,9 +1,11 @@
 """Tests for what the KV Store integration keeps across reloads, expiry and removal."""
 
+import copy
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+import probatio
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
@@ -39,7 +41,7 @@ async def test_data_survives_reload(
     await hass.async_block_till_done()
 
     assert await async_get(hass, "docker_uptime", "loki") == {"value": "2026-12-10T14:05:00+01:00"}
-    expected = storage_v1
+    expected = copy.deepcopy(storage_v1)
     expected["data"]["namespaces"]["docker_uptime"]["loki"] = {"value": "2026-12-10T14:05:00+01:00", "expires_at": None}
     assert hass_storage["kv_store"] == expected
 
@@ -47,6 +49,8 @@ async def test_data_survives_reload(
 @pytest.mark.usefixtures("init_integration")
 async def test_ttl_expiry(hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory) -> None:
     """A key with a ttl is served until it expires, then hidden, then dropped from the file with its empty namespace."""
+    with pytest.raises(probatio.Invalid):  # a ttl of 0 must not create a permanent key
+        await async_set(hass, "ns", "zero", "never stored", ttl=0)
     await async_set(hass, "ns", "short", "temporary", ttl=60)
     await async_set(hass, "ns", "long", "permanent")
     await async_set(hass, "temp", "key", "temporary", ttl=60)
