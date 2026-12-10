@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "key": "kv_store",
+  "data": {
+    "namespaces": {
+      "docker_uptime": {
+        "grafana": {
+          "value": "2026-12-09T08:00:00+01:00",
+          "expires_at": 1796994300.0
+        },
+        "portainer": {
+          "value": "2026-12-10T14:05:00+01:00",
+          "expires_at": null
+        }
+      },
+      "settings": {
+        "retries": {
+          "value": { "count": 3, "tags": ["a", "b"] },
+          "expires_at": null
+        }
+      }
+    }
+  }
+}
