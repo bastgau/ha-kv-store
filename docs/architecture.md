@@ -4,7 +4,7 @@ Design of the `kv_store` custom integration, for the ha-developer and ha-test-wr
 
 - Pinned Home Assistant: 2026.11.2 (`pyproject.toml`); minimum supported: 2026.11.0 (`.copier-answers.yml`, `hacs.json`).
 - Checked against: the pinned source (`helpers/storage.py`, `core.py`, `config_entries.py`, `helpers/service.py`, `helpers/json.py`, `helpers/selector.py`, `setup.py`), hassfest at tag 2026.11.2 (`manifest.py`, `services.py`, `translations.py`, `config_schema.py`), and the developer docs (`dev_101_services.md`, `config_entries_index.md`, `creating_integration_manifest.md`, quality scale rules, blog posts of 2026-09-28 and 2026-09-30).
-- Where this design depends on an open question (section 12), it follows the recommended option and says so with "(Q<n>)". Another answer changes only the parts named in that question.
+- Where this design depends on a decision settled with the user (section 12), it says so with "(Q<n>)".
 
 ## 1. Goal and scope
 
@@ -23,11 +23,11 @@ Out of scope, and why:
 
 - Entities of any kind: fixed decision ("no entities").
 - Reading the store from a template: accepted limit in `CLAUDE.md`; `kv_store.get` with `response_variable` is the way.
-- The `kv_store_changed` event: optional in `CLAUDE.md`, recommended out for now (Q3).
+- The `kv_store_changed` event: optional in `CLAUDE.md`, left out for now (Q3).
 - Listing namespaces, reading several keys in one call, returning a key's remaining time to live, atomic operations such as increment or append: not in the specification, and the first consumer does not need them.
 - Diagnostics: they would only dump the user's own data, which the file already shows; nothing to diagnose (no connection, no device).
 - A backup platform (`backup.py` with `async_pre_backup` / `async_post_backup`) that would flush pending writes before a backup: a write younger than the save delay may be missing from a backup (section 7). Cheap to add later if that matters.
-- Size or count limits: recommended out for now (Q8).
+- Size or count limits: none for now, documented as a known limitation (Q8).
 
 ## 2. What does not apply from the template defaults
 
@@ -57,7 +57,7 @@ custom_components/kv_store/
     translations/en.json
 ```
 
-Plus `translations/fr.json` if the user wants French (Q10). No `strings.json`: Home Assistant loads a custom integration's translations from `translations/<language>.json` (`helpers/translation.py`), and hassfest validates `translations/en.json` for custom integrations (`script/hassfest/services.py`, `translations.py`). `strings.json` would only duplicate it. `[%key:...%]` references are resolved by core's build tooling only: do not use them.
+Plus `translations/fr.json` (Q10). No `strings.json`: Home Assistant loads a custom integration's translations from `translations/<language>.json` (`helpers/translation.py`), and hassfest validates `translations/en.json` for custom integrations (`script/hassfest/services.py`, `translations.py`). `strings.json` would only duplicate it. `[%key:...%]` references are resolved by core's build tooling only: do not use them.
 
 `DOMAIN` moves from `__init__.py` to `const.py`; `__init__.py` imports it from there.
 
@@ -376,7 +376,7 @@ The three icons exist in the Material Design Icons repository (checked). hassfes
 }
 ```
 
-The wording of the `delete` and `get` descriptions assumes the recommended answers to Q5 and Q6. A French file, if wanted (Q10), mirrors these keys.
+The wording of the `delete` and `get` descriptions follows Q5 and Q6. `translations/fr.json` (Q10) mirrors these keys.
 
 ## 5. Stored data
 
@@ -612,37 +612,24 @@ The six tests reach every function and every branch of the design: empty and pre
 
 No conflict between the floor and the goal of few tests, provided the code has no branch that no behaviour can reach. The design deliberately has none (no "did anything change" check, no validation of the loaded file, no defensive checks around `Store`). If the developer adds such a branch, the floor will flag it, and the right answer is usually to remove the branch rather than to add a test. Adopting optional features adds tests: the event (Q3) one assertion in test 2 with `async_capture_events`, limits (Q8) one test, French translations none.
 
-## 12. Open questions for the user
+## 12. Decisions settled with the user
 
-Each has a recommendation; the design above follows it.
+Settled on 2026-12-10. The numbers are the `Q<n>` references used above; the design follows each decision.
 
-1. **Installation mode.** (a) HACS custom repository; (b) manual copy only; (c) both. The repository is already set up for HACS (`hacs.json` with `zip_release`, the release and HACS validation workflows, README badges). Recommendation: (c), HACS as the main way, manual copy documented as today. No impact on the code.
-
-2. **Keys of deleted containers** (first consumer). (a) `ttl` on each `set`: the key expires even if the container still runs from the same start, so a container running longer than the `ttl` is notified again once per `ttl` period; (b) purge in the consumer automation: after its `get`, delete the keys whose container is not running any more (harmless for a container that is only stopped: its next start is newer than any stored date, so it is notified anyway); (c) nothing: stale keys cost a few bytes each; an occasional manual `kv_store.delete` of a key. Recommendation: (b), no `ttl`; the integration needs nothing more than `delete` with a key. This is consumer-side, outside this repository.
-
-3. **`kv_store_changed` event.** (a) Not now; (b) fire it on each `set` and `delete` with `{namespace, key, operation}` (`key` null for a whole namespace, `operation` `set` or `delete`), without the value (events are recorded, section 7.3), and without events for expiry (there is no timer to notice it). Recommendation: (a): no consumer needs it, and each write would add a row to the recorder. Easy to add later.
-
-4. **Expired keys.** Filtering on read is part of what `ttl` means and is in the design whatever the answer. The question is when they are physically removed: (a) at startup and on read, as `CLAUDE.md` suggests: a `get` then causes a write, and every startup with an expired key too; (b) on each write (`set`, `delete`) only: `get` stays free of side effects, no extra writes, the file is cleaned at the next write; (c) a periodic timer: adds a timer for no visible gain. Recommendation: (b). Expired keys are never visible either way.
-
-5. **`get` of something absent.** For one key (absent namespace, absent key, or expired): (a) `{"value": null}`; (b) raise `ServiceValidationError` (an automation stops unless `continue_on_error`); (c) `{"value": null, "found": false}` and `found: true` otherwise. For a whole namespace that does not exist: (a) `{"entries": {}}`; (b) an error. Recommendation: (a) for both: simple in templates (`is none`), matches the fixed response shapes. Its cost: a stored `null` and an absent key look the same, which no known use needs to tell apart; (c) is the answer if it ever matters.
-
-6. **`delete` without `key`, and deleting what does not exist.** (a) Without `key`, delete the whole namespace; deleting an absent key or namespace is a silent no-op (as Redis `DEL`); (b) same, but an absent key or namespace raises `ServiceValidationError`; (c) `key` required, no namespace deletion. Recommendation: (a). `CLAUDE.md` makes `key` optional for `delete`, and a namespace-wide delete is the manual purge of Q2 (c).
-
-7. **Semantics of `set`.** (a) As Redis `SET`: replaces the value and the expiry; a `set` without `ttl` makes the key permanent again; `ttl` is a whole number of seconds, at least 1; (b) a `set` without `ttl` keeps the existing expiry. Recommendation: (a): predictable, and "in the manner of Redis" as `CLAUDE.md` says.
-
-8. **Limits.** (a) None for now, documented as a known limitation (the whole store is kept in memory, rewritten in full at each write, and a whole-namespace response is copied into automation traces); (b) a maximum serialised size per value (for example 16 KiB) and/or a maximum number of keys per namespace and/or a maximum length for namespaces and keys (for example 255), each rejected with a translated `ServiceValidationError`. Recommendation: (a) for a single-user instance with its own automations; (b) costs a few lines and one test per limit.
-
-9. **Unload and removal.** Unload (reload, disable): the data is written to disk and kept, the actions answer "not loaded"; this follows from `action-setup` and from not losing data, and is in the design. Removal: (a) delete `.storage/kv_store` (gone for good, except in backups); (b) keep it, so that adding the integration again finds the old data (an orphan file if never added again). Recommendation: (a), the usual Home Assistant behaviour, stated in the README's removal instructions.
-
-10. **Translation languages.** (a) English only; (b) English and French. Recommendation: (b) if the Home Assistant instance runs in French (the config flow text and the action editor would then be in French); otherwise (a). One file, no code.
-
-11. **Manifest `integration_type` and `iot_class`.** `integration_type`: (a) `service` ("provides a single service", as `backup` and `downloader`); (b) `helper` (meant for integrations that provide entities to help automations, shown among the helpers: none here); (c) omitted, which means `hub`. `iot_class` (required by hassfest): (a) `calculated` ("does not handle communication on its own, but provides a calculated result", as `backup`, `jewish_calendar`); (b) `local_push`. Recommendation: `service` and `calculated`.
-
-12. **Quality scale target.** (a) Bronze; (b) Silver; (c) Gold. Recommendation: (b) Silver, plus the Gold and Platinum rules that come for free (exception translations, strict typing, known limitations in the README): every applicable Silver rule is already met by this design. Gold mostly adds README sections. No `quality_scale` key in the manifest: it is meaningful for core integrations.
-
-13. **Who may call the actions.** (a) Anyone, as most actions (`input_text.set_value`, scripts); (b) administrators only (`service.async_register_admin_service`; automations, which run without a user, are unaffected; non-admin users of the frontend or the API would be refused). Recommendation: (a), unless the store is meant to hold something non-admin users must not read or change.
-
-14. **Save delay.** (a) 10 s, as the registries and collections of core; (b) 1 to 2 s; (c) 0 (a write per change, still asynchronous). It is the window in which a crash loses changes (at most one duplicate notification per container for the first consumer), and in which a backup may miss a change. A clean restart never loses anything. Recommendation: (a).
+1. **Installation mode.** HACS custom repository as the main way, manual copy documented as well.
+2. **Keys of deleted containers.** Out of scope: it concerns the first consumer, an example of need to be implemented (or not) later, outside this repository. Nothing changes in the integration: `ttl` stays optional on `kv_store.set`.
+3. **`kv_store_changed` event.** Not now.
+4. **Expired keys.** Always filtered on read; physically removed on each write (`set`, `delete`) only. `get` has no side effect.
+5. **`get` of something absent.** `{"value": null}` for an absent namespace, absent key or expired key; `{"entries": {}}` for a namespace that does not exist. No error.
+6. **`delete`.** Without `key`, deletes the whole namespace. Deleting an absent key or namespace is a silent no-op.
+7. **Semantics of `set`.** As Redis `SET`: replaces the value and the expiry; a `set` without `ttl` makes the key permanent; `ttl` is a whole number of seconds, at least 1.
+8. **Limits.** None, documented in the README as a known limitation.
+9. **Unload and removal.** Unload keeps the data (written to disk) and the actions answer "not loaded". Removal deletes `.storage/kv_store`, stated in the README's removal instructions.
+10. **Translation languages.** English and French: `translations/en.json` and `translations/fr.json`.
+11. **Manifest.** `integration_type: service`, `iot_class: calculated`.
+12. **Quality scale target.** Silver, plus the Gold and Platinum rules that come for free (exception translations, strict typing, known limitations in the README). No `quality_scale` key in the manifest.
+13. **Who may call the actions.** Anyone (`hass.services.async_register`, not the admin variant).
+14. **Save delay.** 10 s.
 
 ## 13. Deviations from Home Assistant guidance
 
