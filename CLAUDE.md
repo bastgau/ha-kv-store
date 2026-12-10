@@ -40,10 +40,9 @@ There is no external service: no client package (`client_package` is empty), no 
 
 Two Home Assistant automations, written in the instance, not in this repository: `notification_docker_low_running_3h` (every 5 min, `kv_store.get` on namespace `docker_uptime`, notify, then `kv_store.set` with the container name as key and `now().isoformat()` as value) and `notification_action_docker_low_stop_container` (the "Stop" button). They show the expected use: one `get` of a whole namespace, then one `set` per notified container.
 
-## Open points (to settle with the user, not to decide silently)
+## Settled decisions
 
-- Installation mode (HACS custom repository?).
-- Keys of deleted containers: `ttl` or manual purge.
+The open points of the design were settled with the user on 2026-12-10: see section 12 of `docs/architecture.md`. The first consumer above is context only: an example of need, to be implemented (or not) later, outside this repository. Anything that neither the specifications nor that section settles goes to the user, not decided silently.
 
 ## Tests
 
