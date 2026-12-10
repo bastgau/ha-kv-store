@@ -75,6 +75,7 @@ class KvStore:
             STORAGE_KEY,
             minor_version=STORAGE_MINOR_VERSION,
             atomic_writes=True,
+            private=True,
         )
         self._namespaces: dict[str, dict[str, StoredEntry]] = {}
 
