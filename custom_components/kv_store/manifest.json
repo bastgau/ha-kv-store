@@ -2,11 +2,12 @@
   "domain": "kv_store",
   "name": "KV Store",
   "codeowners": ["@bastgau"],
-  "config_flow": false,
+  "config_flow": true,
   "documentation": "https://github.com/bastgau/ha-kv-store",
   "integration_type": "service",
-  "iot_class": "cloud_polling",
+  "iot_class": "calculated",
   "issue_tracker": "https://github.com/bastgau/ha-kv-store/issues",
   "requirements": [],
+  "single_config_entry": true,
   "version": "0.0.0"
 }

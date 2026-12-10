@@ -1,0 +1,7 @@
+{
+  "services": {
+    "delete": { "service": "mdi:database-remove" },
+    "get": { "service": "mdi:database-search" },
+    "set": { "service": "mdi:database-edit" }
+  }
+}

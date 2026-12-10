@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Set up KV Store? It adds the actions kv_store.set, kv_store.get and kv_store.delete, which store values that your automations can read back later."
+      }
+    }
+  },
+  "exceptions": {
+    "value_not_json": {
+      "message": "The value for key {key} in namespace {namespace} cannot be stored: it is not a JSON value."
+    }
+  },
+  "services": {
+    "delete": {
+      "name": "Delete",
+      "description": "Deletes one key, or every key of the namespace when no key is given.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "Key to delete. Leave empty to delete every key of the namespace."
+        },
+        "namespace": {
+          "name": "Namespace",
+          "description": "Namespace the key belongs to."
+        }
+      }
+    },
+    "get": {
+      "name": "Get",
+      "description": "Reads one key, or every key of the namespace when no key is given. Call it with a response variable.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "Key to read. Leave empty to read every key of the namespace."
+        },
+        "namespace": {
+          "name": "Namespace",
+          "description": "Namespace to read from."
+        }
+      }
+    },
+    "set": {
+      "name": "Set",
+      "description": "Stores a value under a key of a namespace, replacing the previous value and expiry of that key.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "Key to write."
+        },
+        "namespace": {
+          "name": "Namespace",
+          "description": "Namespace the key belongs to, for example docker_uptime."
+        },
+        "ttl": {
+          "name": "Time to live",
+          "description": "Number of seconds after which the key expires. Leave empty for a key that never expires."
+        },
+        "value": {
+          "name": "Value",
+          "description": "Any JSON value: text, number, boolean, list, object or null."
+        }
+      }
+    }
+  }
+}

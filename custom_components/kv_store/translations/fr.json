@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Configurer KV Store ? L'intégration ajoute les actions kv_store.set, kv_store.get et kv_store.delete, qui enregistrent des valeurs que vos automatisations pourront relire plus tard."
+      }
+    }
+  },
+  "exceptions": {
+    "value_not_json": {
+      "message": "La valeur de la clé {key} dans l'espace de noms {namespace} ne peut pas être enregistrée : ce n'est pas une valeur JSON."
+    }
+  },
+  "services": {
+    "delete": {
+      "name": "Supprimer",
+      "description": "Supprime une clé, ou toutes les clés de l'espace de noms si aucune clé n'est indiquée.",
+      "fields": {
+        "key": {
+          "name": "Clé",
+          "description": "Clé à supprimer. Laisser vide pour supprimer toutes les clés de l'espace de noms."
+        },
+        "namespace": {
+          "name": "Espace de noms",
+          "description": "Espace de noms auquel appartient la clé."
+        }
+      }
+    },
+    "get": {
+      "name": "Obtenir",
+      "description": "Lit une clé, ou toutes les clés de l'espace de noms si aucune clé n'est indiquée. À appeler avec une variable de réponse.",
+      "fields": {
+        "key": {
+          "name": "Clé",
+          "description": "Clé à lire. Laisser vide pour lire toutes les clés de l'espace de noms."
+        },
+        "namespace": {
+          "name": "Espace de noms",
+          "description": "Espace de noms à lire."
+        }
+      }
+    },
+    "set": {
+      "name": "Définir",
+      "description": "Enregistre une valeur sous une clé d'un espace de noms, en remplaçant la valeur et l'expiration précédentes de cette clé.",
+      "fields": {
+        "key": {
+          "name": "Clé",
+          "description": "Clé à écrire."
+        },
+        "namespace": {
+          "name": "Espace de noms",
+          "description": "Espace de noms auquel appartient la clé, par exemple docker_uptime."
+        },
+        "ttl": {
+          "name": "Durée de vie",
+          "description": "Nombre de secondes au bout desquelles la clé expire. Laisser vide pour une clé qui n'expire jamais."
+        },
+        "value": {
+          "name": "Valeur",
+          "description": "N'importe quelle valeur JSON : texte, nombre, booléen, liste, objet ou null."
+        }
+      }
+    }
+  }
+}

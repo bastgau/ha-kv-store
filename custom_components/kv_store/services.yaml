@@ -1,0 +1,47 @@
+set:
+  fields:
+    namespace:
+      required: true
+      example: "docker_uptime"
+      selector:
+        text:
+    key:
+      required: true
+      example: "portainer"
+      selector:
+        text:
+    value:
+      required: true
+      example: "2026-12-10T14:05:00+01:00"
+      selector:
+        object:
+    ttl:
+      example: 86400
+      selector:
+        number:
+          min: 1
+          step: 1
+          mode: box
+          unit_of_measurement: s
+get:
+  fields:
+    namespace:
+      required: true
+      example: "docker_uptime"
+      selector:
+        text:
+    key:
+      example: "portainer"
+      selector:
+        text:
+delete:
+  fields:
+    namespace:
+      required: true
+      example: "docker_uptime"
+      selector:
+        text:
+    key:
+      example: "portainer"
+      selector:
+        text:
