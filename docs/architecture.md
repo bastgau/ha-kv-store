@@ -217,7 +217,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: KvStoreConfigEntry) -> 
   2. `coordinator = KvStoreCoordinator(hass, entry, kv_store)`.
   3. `await coordinator.async_config_entry_first_refresh()`: purges the keys that expired while Home Assistant was down (Q25). It must run while the entry is `SETUP_IN_PROGRESS`, which is the case here.
   4. `entry.runtime_data = coordinator`: before the platforms are forwarded, since the sensor reads it.
-  5. `entry.async_on_unload(coordinator.async_add_listener(lambda: None))`: the always-on listener (Q24, open, section 4.10). Added after the first refresh, it schedules the first periodic refresh 5 minutes later.
+  5. `entry.async_on_unload(coordinator.async_add_listener(lambda: None))`: the always-on listener (Q24, section 4.10). Added after the first refresh, it schedules the first periodic refresh 5 minutes later.
   6. `await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)`.
 
   Returns `None`: since 2026.11.0, `config_entries` expects `None` and raises on failure (`_async_process_entry_method_result`; a boolean is still tolerated from custom integrations but reported). The minimum version 2026.11.0 has this behaviour; 2026.10 did not.
@@ -229,7 +229,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: KvStoreConfigEntry) -> 
 
   Returns `None`.
 
-- `async_remove_entry`: `await KvStore(hass).async_remove()` (Q9). Home Assistant unloads the entry before removing it, so the flush has already run and no delayed write can recreate the file afterwards. A fresh `KvStore` is used because `runtime_data` is deleted at unload. Home Assistant removes the sensor's registry entry (and the device, Q23 open) with the config entry: no code.
+- `async_remove_entry`: `await KvStore(hass).async_remove()` (Q9). Home Assistant unloads the entry before removing it, so the flush has already run and no delayed write can recreate the file afterwards. A fresh `KvStore` is used because `runtime_data` is deleted at unload. Home Assistant removes the sensor's registry entry (and the device, Q23) with the config entry: no code.
 
 ### 4.5 `config_flow.py`
 
@@ -509,7 +509,7 @@ class KvStoreKeyCountSensor(CoordinatorEntity[KvStoreCoordinator], SensorEntity)
 ```
 
 - `async_setup_entry`: `async_add_entities([KvStoreKeyCountSensor(entry.runtime_data)])`. `PARALLEL_UPDATES = 0`: coordinator-based, no per-entity update (`parallel-updates` rule).
-- `__init__`: `super().__init__(coordinator)`; `self._attr_unique_id = f"{coordinator.config_entry.entry_id}_key_count"`. The entry id is stable for the life of the entry and there is one entry at most. Device (Q23, open, recommended): `self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name=coordinator.config_entry.title, entry_type=DeviceEntryType.SERVICE)`, as core's `uptime` does.
+- `__init__`: `super().__init__(coordinator)`; `self._attr_unique_id = f"{coordinator.config_entry.entry_id}_key_count"`. The entry id is stable for the life of the entry and there is one entry at most. Device (Q23): `self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name=coordinator.config_entry.title, entry_type=DeviceEntryType.SERVICE)`, as core's `uptime` does.
 - `native_value`: the total number of live keys across all namespaces, `sum(len(keys) for keys in kv_store.get_expiries().values())`. "Number of keys" is read as the total; the attribute gives the per-namespace detail. Live at the time the state is written: a key that expired since the last purge is not counted, even before the next purge removes it.
 - `extra_state_attributes`: `{ATTR_NAMESPACES: {namespace: {key: expiry}}}` (shape: Q21), where `expiry` is `dt_util.utc_from_timestamp(expires_at).isoformat()` (for example `"2026-12-11T13:05:00+00:00"`) or `None` for a key without `ttl` (Q16). An ISO string rather than a `datetime`: the state machine keeps the Python object, so a `datetime` would reach templates as a `datetime` but the frontend as a string; a string is the same everywhere. UTC, as stored; `as_datetime(...) | as_local` in a template. Both properties call `get_expiries()`: two cheap passes over tens of keys, simpler than caching.
 - `state_class` `MEASUREMENT`, no unit, no device class (Q22): long-term statistics compiled every 5 minutes, kept forever (`components/sensor/recorder.py` selects sensors by `state_class` alone).
