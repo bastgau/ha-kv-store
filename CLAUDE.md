@@ -16,7 +16,7 @@ The integration is meant to be reusable for other notifications that must be sen
 
 ## Fixed decisions
 
-- Domain `kv_store`, config flow, a single instance, no entities.
+- Domain `kv_store`, config flow, a single instance, one diagnostic sensor and no other entity (see "Diagnostic sensor and coordinator").
 - Storage with `homeassistant.helpers.storage.Store` in `.storage/kv_store`, delayed write (`async_delay_save`). The data is included in Home Assistant backups and does not go through the recorder.
 - Values are any JSON; keys are grouped by `namespace`.
 - Actions:
@@ -34,7 +34,13 @@ The integration is meant to be reusable for other notifications that must be sen
 
 ## What does not apply from the template defaults
 
-There is no external service: no client package (`client_package` is empty), no coordinator, no polling, no `iot_class` tied to a remote source. The agents' defaults about the client boundary, the `DataUpdateCoordinator` and persisting the last fetched data do not apply as written: here the `Store` holds the data itself.
+There is no external service: no client package (`client_package` is empty), no polling of a source, no `iot_class` tied to a remote source. The agents' defaults about the client boundary and persisting the last fetched data do not apply as written: here the `Store` holds the data itself. The coordinator below is internal housekeeping, not a fetch.
+
+## Diagnostic sensor and coordinator (asked by the user on 2026-12-11)
+
+- A diagnostic sensor (entity category diagnostic) whose state is the number of keys, with an attribute listing the keys and their ttl. That attribute is not recorded by the recorder.
+- A `DataUpdateCoordinator` whose role is to purge the keys whose ttl has expired, every 5 minutes.
+- This replaces the earlier "no entities" and "no coordinator" decisions, and changes when expired keys are purged (Q4 of `docs/architecture.md`).
 
 ## First consumer (outside this repository)
 
