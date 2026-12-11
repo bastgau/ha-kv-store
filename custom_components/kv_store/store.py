@@ -3,7 +3,6 @@
 import copy
 from typing import TypedDict
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -34,9 +33,6 @@ class StoredData(TypedDict):
     """
 
     namespaces: dict[str, dict[str, StoredEntry]]
-
-
-type KvStoreConfigEntry = ConfigEntry[KvStore]
 
 
 def _is_live(entry: StoredEntry, now: float) -> bool:
@@ -117,6 +113,20 @@ class KvStore:
             if _is_live(entry, now)
         }
 
+    def get_expiries(self) -> dict[str, dict[str, float | None]]:
+        """List when each key that has not expired will expire, without reading the values.
+
+        Returns:
+            dict[str, dict[str, float | None]]: By namespace, the POSIX expiry time of each live key, or None.
+
+        """
+        now = dt_util.utcnow().timestamp()
+        expiries = {
+            namespace: {key: entry["expires_at"] for key, entry in entries.items() if _is_live(entry, now)}
+            for namespace, entries in self._namespaces.items()
+        }
+        return {namespace: keys for namespace, keys in expiries.items() if keys}
+
     def set_value(self, namespace: str, key: str, value: JsonValueType, ttl: int | None) -> None:
         """Write one key, replacing its previous value and expiry.
 
@@ -155,6 +165,11 @@ class KvStore:
         self._namespaces.pop(namespace, None)
         self._purge_and_schedule_save()
 
+    def purge_expired(self) -> None:
+        """Drop expired keys and empty namespaces, and schedule a delayed write only if any was dropped."""
+        if self._purge():
+            self._store.async_delay_save(self._as_stored, SAVE_DELAY)
+
     async def async_flush(self) -> None:
         """Write the keys now, replacing any pending delayed write."""
         await self._store.async_save(self._as_stored())
@@ -163,14 +178,26 @@ class KvStore:
         """Delete the storage file and cancel any pending write."""
         await self._store.async_remove()
 
-    def _purge_and_schedule_save(self) -> None:
-        """Drop expired keys and empty namespaces, then schedule a delayed write."""
+    def _purge(self) -> bool:
+        """Drop expired keys and empty namespaces.
+
+        Returns:
+            bool: True if a key or a namespace was dropped.
+
+        """
         now = dt_util.utcnow().timestamp()
         live_namespaces = {
             namespace: {key: entry for key, entry in entries.items() if _is_live(entry, now)}
             for namespace, entries in self._namespaces.items()
         }
-        self._namespaces = {namespace: entries for namespace, entries in live_namespaces.items() if entries}
+        purged = {namespace: entries for namespace, entries in live_namespaces.items() if entries}
+        removed = purged != self._namespaces
+        self._namespaces = purged
+        return removed
+
+    def _purge_and_schedule_save(self) -> None:
+        """Drop expired keys and empty namespaces, then schedule a delayed write."""
+        self._purge()
         self._store.async_delay_save(self._as_stored, SAVE_DELAY)
 
     def _as_stored(self) -> StoredData:

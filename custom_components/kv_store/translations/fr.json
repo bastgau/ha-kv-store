@@ -2,7 +2,19 @@
   "config": {
     "step": {
       "user": {
-        "description": "Configurer KV Store ? L'intégration ajoute les actions kv_store.set, kv_store.get et kv_store.delete, qui enregistrent des valeurs que vos automatisations pourront relire plus tard."
+        "description": "Configurer KV Store ? L'intégration ajoute les actions kv_store.set, kv_store.get et kv_store.delete, qui enregistrent des valeurs que vos automatisations pourront relire plus tard, ainsi qu'un capteur de diagnostic qui compte les clés."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "key_count": {
+        "name": "Clés",
+        "state_attributes": {
+          "namespaces": {
+            "name": "Clés et dates d'expiration"
+          }
+        }
       }
     }
   },
