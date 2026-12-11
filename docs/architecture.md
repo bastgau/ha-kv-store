@@ -5,7 +5,7 @@ Design of the `kv_store` custom integration, for the ha-developer and ha-test-wr
 - Pinned Home Assistant: 2026.11.2 (`pyproject.toml`); minimum supported: 2026.11.0 (`.copier-answers.yml`, `hacs.json`).
 - Checked against: the pinned source (`helpers/storage.py`, `core.py`, `config_entries.py`, `helpers/service.py`, `helpers/json.py`, `helpers/selector.py`, `setup.py`), hassfest at tag 2026.11.2 (`manifest.py`, `services.py`, `translations.py`, `config_schema.py`), and the developer docs (`dev_101_services.md`, `config_entries_index.md`, `creating_integration_manifest.md`, quality scale rules, blog posts of 2026-09-28 and 2026-09-30).
 - Diagnostic sensor and coordinator (asked by the user on 2026-12-11, `CLAUDE.md`): checked against the pinned source `helpers/update_coordinator.py` (`DataUpdateCoordinator.__init__`, `_schedule_refresh`, `async_add_listener`, `async_update_listeners`, `async_config_entry_first_refresh`, `CoordinatorEntity`), `helpers/entity.py` (`_unrecorded_attributes`, `__init_subclass__`, `_state_info`), `components/recorder/db_schema.py` (`StateAttributes.shared_attrs_bytes_from_event`), `components/recorder/core.py`, `components/sensor/entity.py` and `components/sensor/recorder.py` (statistics), `const.py` (`EntityCategory`), `config_entries.py` (`async_forward_entry_setups`, `async_unload_platforms_or_raise`, `ConfigEntry.async_unload`, `_async_process_on_unload`), `core.py` (`StateMachine.async_set`), and the core integrations `dnsip`, `sql` (`_unrecorded_attributes`), `uptime` (service device) and `bsblan` (always-on coordinator listener).
-- Where this design depends on a decision settled with the user (section 12), it says so with "(Q<n>)". Where it follows a recommendation on a question still open (section 12.2), it says "(Q<n>, open)".
+- Where this design depends on a decision settled with the user (section 12), it says so with "(Q<n>)".
 
 ## 1. Goal and scope
 
@@ -98,7 +98,7 @@ RESPONSE_VALUE: Final = "value"
 RESPONSE_ENTRIES: Final = "entries"
 
 UPDATE_INTERVAL: Final = timedelta(minutes=5)  # periodic purge (CLAUDE.md)
-ATTR_NAMESPACES: Final = "namespaces"  # sensor attribute, name and shape: Q21 (open)
+ATTR_NAMESPACES: Final = "namespaces"  # sensor attribute, name and shape: Q21
 ```
 
 `PLATFORMS: Final = [Platform.SENSOR]` lives in `__init__.py`, its only user.
@@ -174,7 +174,7 @@ def _async_delete(call: ServiceCall) -> None: ...
 def _get_coordinator(call: ServiceCall) -> KvStoreCoordinator: ...   # was _get_kv_store (2026-12-11)
 ```
 
-Change of 2026-12-11: `runtime_data` is now the coordinator. `_get_kv_store` becomes `_get_coordinator` (same helper call, returns `entry.runtime_data`); the handlers use `coordinator.kv_store` where they used the store, and `_async_set` and `_async_delete` end with `coordinator.async_update_listeners()` so that the sensor reflects the change at once (Q17). `async_update_listeners` only calls the listeners (`helpers/update_coordinator.py`); unlike `async_set_updated_data` or `async_request_refresh`, it neither resets the 5-minute timer nor runs a refresh, so a consumer writing more often than every 5 minutes cannot starve the periodic purge. When the sensor is disabled the call reaches only the always-on listener (Q24, open), a no-op. `_async_get` does not notify: it changes nothing.
+Change of 2026-12-11: `runtime_data` is now the coordinator. `_get_kv_store` becomes `_get_coordinator` (same helper call, returns `entry.runtime_data`); the handlers use `coordinator.kv_store` where they used the store, and `_async_set` and `_async_delete` end with `coordinator.async_update_listeners()` so that the sensor reflects the change at once (Q17). `async_update_listeners` only calls the listeners (`helpers/update_coordinator.py`); unlike `async_set_updated_data` or `async_request_refresh`, it neither resets the 5-minute timer nor runs a refresh, so a consumer writing more often than every 5 minutes cannot starve the periodic purge. When the sensor is disabled the call reaches only the always-on listener (Q24), a no-op. `_async_get` does not notify: it changes nothing.
 
 - The handlers must be `@callback` (or `async def`). A plain synchronous function would be run in the executor by `ServiceRegistry._execute_service`, mutating the store from another thread.
 - `async_setup_services` registers the three actions with `hass.services.async_register`: `set` and `delete` with the default `SupportsResponse.NONE`, `get` with `SupportsResponse.ONLY` (fixed decision). Not admin-only (Q13).
@@ -215,7 +215,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: KvStoreConfigEntry) -> 
 - `async_setup_entry`, in this order (2026-12-11):
   1. `kv_store = KvStore(hass)`, `await kv_store.async_load()`.
   2. `coordinator = KvStoreCoordinator(hass, entry, kv_store)`.
-  3. `await coordinator.async_config_entry_first_refresh()`: purges the keys that expired while Home Assistant was down (Q25, open). It must run while the entry is `SETUP_IN_PROGRESS`, which is the case here.
+  3. `await coordinator.async_config_entry_first_refresh()`: purges the keys that expired while Home Assistant was down (Q25). It must run while the entry is `SETUP_IN_PROGRESS`, which is the case here.
   4. `entry.runtime_data = coordinator`: before the platforms are forwarded, since the sensor reads it.
   5. `entry.async_on_unload(coordinator.async_add_listener(lambda: None))`: the always-on listener (Q24, open, section 4.10). Added after the first refresh, it schedules the first periodic refresh 5 minutes later.
   6. `await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)`.
@@ -427,7 +427,7 @@ The action icons exist in the Material Design Icons repository (checked). hassfe
 
 The wording of the `delete` and `get` descriptions follows Q5 and Q6. `translations/fr.json` (Q10) mirrors these keys.
 
-Additions of 2026-12-11: the `entity` block above. The `state_attributes` key follows the attribute name (Q21, open). The entity name "Keys" assumes the device of Q23 (open), which prefixes it ("KV Store Keys", `sensor.kv_store_keys`); without a device the name must carry the integration's name (Q23). In `translations/fr.json`:
+Additions of 2026-12-11: the `entity` block above. The `state_attributes` key follows the attribute name (Q21). The entity name "Keys" assumes the device of Q23, which prefixes it ("KV Store Keys", `sensor.kv_store_keys`); without a device the name must carry the integration's name (Q23). In `translations/fr.json`:
 
 ```json
 "entity": {
@@ -472,7 +472,7 @@ class KvStoreCoordinator(DataUpdateCoordinator[None]):
 
 Scheduling, as in the pinned `helpers/update_coordinator.py`:
 
-- The periodic refresh is scheduled only while the coordinator has at least one listener (`async_add_listener` schedules on the first one, removing the last one unschedules). The sensor is disabled by default (Q20), so it adds no listener until the user enables it: without another listener, the periodic purge would never run. Hence the always-on no-op listener of section 4.4, step 5, the pattern core's `bsblan` uses (`entry.async_on_unload(slow_coordinator.async_add_listener(lambda: None))`). Q24 (open) asks whether the purge should indeed run regardless of the sensor.
+- The periodic refresh is scheduled only while the coordinator has at least one listener (`async_add_listener` schedules on the first one, removing the last one unschedules). The sensor is disabled by default (Q20), so it adds no listener until the user enables it: without another listener, the periodic purge would never run. Hence the always-on no-op listener of section 4.4, step 5, the pattern core's `bsblan` uses (`entry.async_on_unload(slow_coordinator.async_add_listener(lambda: None))`). Q24 asks whether the purge should indeed run regardless of the sensor.
 - The interval is counted from the end of the previous refresh (`loop.call_at`, with a random offset of 0.05 to 0.5 s), not aligned to the clock.
 - `pref_disable_polling` ("Enable polling for changes" off in the entry's system options) stops the periodic refresh (`_schedule_refresh` returns early). The first refresh at setup, the purge on write and the filter on read still run, so nothing incorrect is ever served; only the periodic cleanup and the 5-minute sensor update stop. Documented, no code.
 - The generic `homeassistant.update_entity` action on the sensor calls `CoordinatorEntity.async_update`, which requests a (debounced) refresh, that is a purge. Harmless.
@@ -511,8 +511,8 @@ class KvStoreKeyCountSensor(CoordinatorEntity[KvStoreCoordinator], SensorEntity)
 - `async_setup_entry`: `async_add_entities([KvStoreKeyCountSensor(entry.runtime_data)])`. `PARALLEL_UPDATES = 0`: coordinator-based, no per-entity update (`parallel-updates` rule).
 - `__init__`: `super().__init__(coordinator)`; `self._attr_unique_id = f"{coordinator.config_entry.entry_id}_key_count"`. The entry id is stable for the life of the entry and there is one entry at most. Device (Q23, open, recommended): `self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name=coordinator.config_entry.title, entry_type=DeviceEntryType.SERVICE)`, as core's `uptime` does.
 - `native_value`: the total number of live keys across all namespaces, `sum(len(keys) for keys in kv_store.get_expiries().values())`. "Number of keys" is read as the total; the attribute gives the per-namespace detail. Live at the time the state is written: a key that expired since the last purge is not counted, even before the next purge removes it.
-- `extra_state_attributes`: `{ATTR_NAMESPACES: {namespace: {key: expiry}}}` (shape: Q21, open), where `expiry` is `dt_util.utc_from_timestamp(expires_at).isoformat()` (for example `"2026-12-11T13:05:00+00:00"`) or `None` for a key without `ttl` (Q16). An ISO string rather than a `datetime`: the state machine keeps the Python object, so a `datetime` would reach templates as a `datetime` but the frontend as a string; a string is the same everywhere. UTC, as stored; `as_datetime(...) | as_local` in a template. Both properties call `get_expiries()`: two cheap passes over tens of keys, simpler than caching.
-- No `state_class`, no unit, no device class (Q22, open, recommended): no long-term statistics. A state class would make the state numeric and compile statistics every 5 minutes, kept forever (`components/sensor/recorder.py` selects sensors by `state_class` alone).
+- `extra_state_attributes`: `{ATTR_NAMESPACES: {namespace: {key: expiry}}}` (shape: Q21), where `expiry` is `dt_util.utc_from_timestamp(expires_at).isoformat()` (for example `"2026-12-11T13:05:00+00:00"`) or `None` for a key without `ttl` (Q16). An ISO string rather than a `datetime`: the state machine keeps the Python object, so a `datetime` would reach templates as a `datetime` but the frontend as a string; a string is the same everywhere. UTC, as stored; `as_datetime(...) | as_local` in a template. Both properties call `get_expiries()`: two cheap passes over tens of keys, simpler than caching.
+- `state_class` `MEASUREMENT`, no unit, no device class (Q22): long-term statistics compiled every 5 minutes, kept forever (`components/sensor/recorder.py` selects sensors by `state_class` alone).
 - `available`: `CoordinatorEntity` returns `coordinator.last_update_success`; it is `False` only after a failing purge (section 8).
 - The state is written when the coordinator calls the listeners: after each periodic refresh, and after each `set` and `delete` (Q17). An unchanged state and unchanged attributes produce no `state_changed` event (`StateMachine.async_set` fires `state_reported` instead), so a quiet store costs no recorder row every 5 minutes. This also argues for an absolute expiry over a countdown (Q16), which would change the attribute at every refresh.
 
@@ -686,7 +686,7 @@ Scheduled things: `Store`'s delayed write, which `Store` cancels or performs its
 
 - Clean stop or restart: `async_delay_save` registers a listener on `EVENT_HOMEASSISTANT_FINAL_WRITE`, so `Store` writes any pending change during shutdown. Nothing is lost.
 - Crash or power cut: the changes not yet written are lost, that is everything changed since the last pause of `SAVE_DELAY` seconds (10 s) without any `set` or `delete`, since each call pushes the write back. For the first consumer (a burst every 5 min) this means at most the notifications of the last burst sent again (Q14). A consumer that writes more often than every 10 s postpones the write for as long as it keeps writing. With `atomic_writes=True` the file is either the previous or the new version, never a truncated one.
-- At startup: the file is loaded; nothing is fetched. Keys keep their absolute expiry: a key with `ttl: 3600` set 50 minutes before a 20-minute downtime has expired when Home Assistant is back, and `get` returns `null` for it. The first refresh removes it from memory, and the file is rewritten `SAVE_DELAY` later (Q25, open). The sensor needs no `RestoreEntity`: its state and attribute are recomputed from the store. The 5-minute timer restarts from the setup; no time of the last purge is persisted, since a purge costs nothing.
+- At startup: the file is loaded; nothing is fetched. Keys keep their absolute expiry: a key with `ttl: 3600` set 50 minutes before a 20-minute downtime has expired when Home Assistant is back, and `get` returns `null` for it. The first refresh removes it from memory, and the file is rewritten `SAVE_DELAY` later (Q25). The sensor needs no `RestoreEntity`: its state and attribute are recomputed from the store. The 5-minute timer restarts from the setup; no time of the last purge is persisted, since a purge costs nothing.
 - Between `async_setup` and the end of `async_setup_entry` an action call fails with the "not loaded" error. In practice automations trigger after the integrations are set up; the first consumer runs on a 5-minute time pattern.
 - Reload: unload stops the coordinator, writes the data immediately, then setup reads it back. This flush is required, and so is stopping the coordinator before it (section 4.4). Without it, the new `KvStore` would read the file without the changes still waiting in the old `Store` (and, after a first installation, `Store`'s preload cache would even report the file as absent, since it is only invalidated by a write), then the old `Store`'s timer would write its stale copy, and the next write of the new one would overwrite it: changes lost.
 - Corrupt file (invalid JSON): `Store` renames it to `kv_store.corrupt.<time>`, logs an error and raises a critical repair issue (`storage_corruption`); the integration starts empty. No code of ours is involved.
@@ -699,7 +699,7 @@ The values do not go through the recorder. The sensor (2026-12-11), once enabled
 
 - Its state (the number of keys) is recorded like any state, in the `states` table, kept for the recorder's `purge_keep_days` (10 by default). One row per change of the count or of the attribute: after a `set` that adds a key or changes an expiry, after a `delete` that removes one, after a purge that removes one. A `set` that rewrites the same key with the same expiry (no `ttl`) changes nothing and writes no row.
 - Its attribute (keys and expiry times) is not recorded (`_unrecorded_attributes`, section 4.11), but each change of it alone still writes a `states` row, with the same state and without the attribute.
-- No long-term statistics: no state class (Q22, open).
+- Long-term statistics of the number of keys: state class `MEASUREMENT` (Q22).
 - To record nothing at all of the sensor, exclude `sensor.kv_store_keys` in the recorder configuration, or leave it disabled.
 
 One caveat, inherent to Home Assistant and not specific to this integration: every action call fires a `call_service` event whose data includes the call's fields, and the recorder stores all events not excluded in its configuration. Each `kv_store.set` therefore leaves its `namespace`, `key`, `value` and `ttl` in the recorder's `events` table until purged. To avoid it, exclude the `call_service` event type in the recorder configuration (this excludes every action call, not only these). This also argues against putting values in a `kv_store_changed` event (Q3).
@@ -762,7 +762,7 @@ Custom integrations are not graded; this is the checklist the design meets (targ
 | entity-category, entity-translations, icon-translations                                              | Gold     | Done: diagnostic; name and attribute translated (en, fr); icon in `icons.json` (2026-12-11)                                                                                     |
 | entity-disabled-by-default                                                                           | Gold     | Done: disabled by default (Q20)                                                                                                                                                 |
 | entity-device-class                                                                                  | Gold     | Not applicable: no device class fits a key count                                                                                                                                |
-| devices                                                                                              | Gold     | Service device "KV Store" if Q23 (open) follows the recommendation                                                                                                              |
+| devices                                                                                              | Gold     | Service device "KV Store" (Q23)                                                                                                                                                 |
 | diagnostics, reconfiguration-flow, repair-issues, discovery, dynamic-devices, stale-devices          | Gold     | Not applicable or left out (section 1)                                                                                                                                          |
 | strict-typing                                                                                        | Platinum | pyright already runs in strict mode                                                                                                                                             |
 | async-dependency, inject-websession                                                                  | Platinum | Not applicable                                                                                                                                                                  |
@@ -796,9 +796,9 @@ Not tested, on purpose: `Store`'s own behaviour (timer, final write at shutdown,
 
 One test changes, one is added; the others stay as they are. Tests 3 and 6 already go through the new setup and unload paths (first refresh, platform forwarding, coordinator shutdown before the flush) without new assertions: the reload in test 3 is what would lose a change if the unload order were wrong.
 
-- Test 4, `test_ttl_expiry` (`tests/test_storage.py`), extended at its end: `set` a key with `ttl: 60`, then, without any further action call, `freezer.tick` past its expiry and past `UPDATE_INTERVAL`, `async_fire_time_changed`, then tick `SAVE_DELAY` and fire again: the key is gone from `hass_storage["kv_store"]`. Why: the periodic purge, and that it runs while the sensor is disabled (its default), which is what the always-on listener is for (Q24, open). It also covers the "something removed" branch of `purge_expired`; every setup on an empty store covers the other branch.
+- Test 4, `test_ttl_expiry` (`tests/test_storage.py`), extended at its end: `set` a key with `ttl: 60`, then, without any further action call, `freezer.tick` past its expiry and past `UPDATE_INTERVAL`, `async_fire_time_changed`, then tick `SAVE_DELAY` and fire again: the key is gone from `hass_storage["kv_store"]`. Why: the periodic purge, and that it runs while the sensor is disabled (its default), which is what the always-on listener is for (Q24). It also covers the "something removed" branch of `purge_expired`; every setup on an empty store covers the other branch.
 - Test 7 (new), `test_sensor` (`tests/test_sensor.py`), with `entity_registry`, `freezer` (fixed time) and `init_integration`:
-  1. The registry entry `sensor.kv_store_keys` (Q23, open) exists with `unique_id == f"{entry_id}_key_count"`, `entity_category is EntityCategory.DIAGNOSTIC` and `disabled_by is RegistryEntryDisabler.INTEGRATION` (Q20); with the device of Q23, its device has `entry_type is DeviceEntryType.SERVICE`.
+  1. The registry entry `sensor.kv_store_keys` (Q23) exists with `unique_id == f"{entry_id}_key_count"`, `entity_category is EntityCategory.DIAGNOSTIC` and `disabled_by is RegistryEntryDisabler.INTEGRATION` (Q20); with the device of Q23, its device has `entry_type is DeviceEntryType.SERVICE`.
   2. Enable it (`entity_registry.async_update_entity(..., disabled_by=None)`, then `hass.config_entries.async_reload`, rather than waiting for the automatic reload): state `"0"`, attribute `namespaces == {}`; `"namespaces" in state.state_info["unrecorded_attributes"]`, which fails if `_unrecorded_attributes` is set anywhere but on the class.
   3. `set` a key with `ttl: 60` and one without, in two namespaces: immediately (no time fired) state `"2"` and the exact attribute, an ISO UTC string for the first and `None` for the second (Q16, Q17).
   4. `delete` the permanent key: immediately state `"1"` (Q17).
@@ -843,36 +843,12 @@ Q1 to Q15 settled on 2026-12-10, Q16 to Q20 on 2026-12-11. The numbers are the `
 19. **Size of the sensor attribute** (2026-12-11). No cap on the number of listed keys; documented in the README as a known limitation (the attribute is in the state machine and sent to every frontend on each change).
 20. **Sensor enabled or not** (2026-12-11). Disabled by default (`_attr_entity_registry_enabled_default = False`). Consequence: the periodic purge needs a listener of its own (Q24).
 
-### 12.2 Open questions (2026-12-11)
-
-The design follows each recommendation, marked "(Q<n>, open)", until the user answers.
-
-21. **Name and shape of the sensor attribute.** Never `keys`, `items`, `values` or `get`.
-    - (a) `namespaces`: `{namespace: {key: expiry}}`, the shape of the stored data without the values. Compact; one lookup in a template: `state_attr('sensor.kv_store_keys', 'namespaces')['docker_uptime']['portainer']`.
-    - (b) `expiries`, same nested shape: the name says what the leaves are, but reads oddly for keys with `null`.
-    - (c) A flat list, `stored_keys: [{namespace, key, expires_at}, ...]`: easiest to iterate and sort in a Markdown card, about twice as large, a lookup needs `selectattr`.
-    - In (a) and (b), a namespace or key named like a mapping method (`items`, `get`...) must be read with brackets, as in section 6.3.
-    - Recommendation: (a).
-22. **State class of the sensor.**
-    - (a) None: history in the recorder only (10 days by default), no long-term statistics; the history graph shows the count as a timeline of values.
-    - (b) `SensorStateClass.MEASUREMENT` (no unit): statistics compiled every 5 minutes and hourly, kept forever; shows a long-term trend, for example keys that never expire piling up (the deleted containers of Q2).
-    - Recommendation: (a), the simplest; the trend is not asked for and can be added later without migration (the recorder starts compiling when the state class appears).
-23. **Device.**
-    - (a) A service device "KV Store" (`DeviceEntryType.SERVICE`, identifiers `{(DOMAIN, entry_id)}`, no manufacturer or model), as core's `uptime`. Entity name "Keys", friendly name "KV Store Keys", `sensor.kv_store_keys`. The sensor appears on a device page; meets the `devices` rule.
-    - (b) No device: the entity name must then be the full name ("KV Store keys", fr "Clés de KV Store") to get the same `sensor.kv_store_keys`; the sensor is found only in the entities list and on the integration page.
-    - Recommendation: (a).
-24. **Purge while the sensor is disabled.** The coordinator schedules its periodic refresh only while it has listeners, and the sensor is disabled by default (Q20).
-    - (a) An always-on no-op listener added at setup (`entry.async_on_unload(coordinator.async_add_listener(lambda: None))`, as core's `bsblan`): the purge runs every 5 minutes whether or not the sensor is enabled.
-    - (b) No extra listener: the periodic purge runs only while the sensor is enabled; otherwise expired keys leave the file only on writes and at setup (they are never served either way).
-    - Recommendation: (a), so that the 5-minute purge the user asked for actually happens by default.
-25. **Purge at setup.**
-    - (a) `async_config_entry_first_refresh()` in `async_setup_entry`: keys that expired during a downtime are removed at startup. Side effect: a key edited by hand without `expires_at` now makes the setup retry with back-off (section 8) instead of loading and failing every later write.
-    - (b) No first refresh: the first purge happens 5 minutes after setup (or at the first write).
-    - Recommendation: (a), the standard pattern, and it surfaces a broken file at setup.
-26. **What the state counts.**
-    - (a) The total number of live keys across all namespaces.
-    - (b) The same, plus the number of namespaces as a second attribute.
-    - Recommendation: (a): it is the literal request, and the attribute already gives the detail per namespace.
+21. **Sensor attribute** (2026-12-11). `namespaces`: `{namespace: {key: expiry}}`, the shape of the stored data without the values. A namespace or key named like a mapping method (`items`, `get`...) must be read with brackets, as in section 6.3.
+22. **State class** (2026-12-11). `SensorStateClass.MEASUREMENT`, no unit, no device class: long-term statistics of the number of keys, compiled every 5 minutes and hourly, kept forever. This differs from the design's first recommendation (no state class); the parts of sections 4 and 7 that say "no state class" are superseded by this answer.
+23. **Device** (2026-12-11). A service device "KV Store" (`DeviceEntryType.SERVICE`, identifiers `{(DOMAIN, entry_id)}`, no manufacturer or model), as core's `uptime`. Entity name "Keys", friendly name "KV Store Keys", `sensor.kv_store_keys`.
+24. **Purge while the sensor is disabled** (2026-12-11). An always-on no-op listener added at setup (`entry.async_on_unload(coordinator.async_add_listener(lambda: None))`, as core's `bsblan`), so that the purge runs every 5 minutes whether or not the sensor is enabled.
+25. **Purge at setup** (2026-12-11). `async_config_entry_first_refresh()` in `async_setup_entry`. A key edited by hand without `expires_at` then makes the setup retry with back-off (section 8).
+26. **What the state counts** (2026-12-11). The total number of live keys across all namespaces.
 
 ## 13. Deviations from Home Assistant guidance
 
