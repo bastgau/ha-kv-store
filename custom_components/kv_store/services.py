@@ -20,7 +20,7 @@ from .const import (
     SERVICE_GET,
     SERVICE_SET,
 )
-from .store import KvStore, KvStoreConfigEntry
+from .coordinator import KvStoreConfigEntry, KvStoreCoordinator
 
 _NON_EMPTY_STRING = probatio.All(cv.string, probatio.Length(min=1))
 
@@ -82,7 +82,9 @@ def _async_set(call: ServiceCall) -> None:
             translation_key="value_not_json",
             translation_placeholders={"namespace": namespace, "key": key},
         ) from err
-    _get_kv_store(call).set_value(namespace, key, value, call.data.get(ATTR_TTL))
+    coordinator = _get_coordinator(call)
+    coordinator.kv_store.set_value(namespace, key, value, call.data.get(ATTR_TTL))
+    coordinator.async_update_listeners()
 
 
 @callback
@@ -96,7 +98,7 @@ def _async_get(call: ServiceCall) -> ServiceResponse:
         ServiceResponse: The value of the key, or the entries of the namespace.
 
     """
-    kv_store = _get_kv_store(call)
+    kv_store = _get_coordinator(call).kv_store
     namespace: str = call.data[ATTR_NAMESPACE]
     if ATTR_KEY in call.data:
         return {RESPONSE_VALUE: kv_store.get_value(namespace, call.data[ATTR_KEY])}
@@ -111,22 +113,23 @@ def _async_delete(call: ServiceCall) -> None:
         call (ServiceCall): The action call.
 
     """
-    kv_store = _get_kv_store(call)
+    coordinator = _get_coordinator(call)
     namespace: str = call.data[ATTR_NAMESPACE]
     if ATTR_KEY in call.data:
-        kv_store.delete_key(namespace, call.data[ATTR_KEY])
+        coordinator.kv_store.delete_key(namespace, call.data[ATTR_KEY])
     else:
-        kv_store.delete_namespace(namespace)
+        coordinator.kv_store.delete_namespace(namespace)
+    coordinator.async_update_listeners()
 
 
-def _get_kv_store(call: ServiceCall) -> KvStore:
-    """Find the store of the single loaded config entry.
+def _get_coordinator(call: ServiceCall) -> KvStoreCoordinator:
+    """Find the coordinator, which holds the store, of the single loaded config entry.
 
     Args:
         call (ServiceCall): The action call.
 
     Returns:
-        KvStore: The store of the config entry.
+        KvStoreCoordinator: The coordinator of the config entry.
 
     """
     entry: KvStoreConfigEntry = service.async_get_config_entry(call.hass, DOMAIN, None)

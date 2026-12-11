@@ -1,5 +1,6 @@
 """Constants of the KV Store integration."""
 
+from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "kv_store"
@@ -21,3 +22,6 @@ ATTR_TTL: Final = "ttl"
 
 RESPONSE_VALUE: Final = "value"
 RESPONSE_ENTRIES: Final = "entries"
+
+UPDATE_INTERVAL: Final = timedelta(minutes=5)
+ATTR_NAMESPACES: Final = "namespaces"

@@ -34,9 +34,28 @@ Persistent key/value store for Home Assistant, read and written through actions.
 
 ## Configuration
 
-Settings, Devices & services, Add integration, KV Store, then confirm. There is nothing to fill in, and a single instance is allowed. The integration creates no entity: it only provides the three actions below.
+Settings, Devices & services, Add integration, KV Store, then confirm. There is nothing to fill in, and a single instance is allowed. The integration provides the three actions below and one diagnostic sensor.
 
 The data is kept in `.storage/kv_store`, readable by Home Assistant only. It is included in Home Assistant backups and does not go through the recorder.
+
+Expired keys are never returned. They are removed from the store at each `set` or `delete`, every 5 minutes, and when the integration starts.
+
+### Diagnostic sensor
+
+`sensor.kv_store_keys` ("KV Store Keys", on the "KV Store" service device) counts the keys that have not expired, across all namespaces. It is disabled by default: to enable it, open Settings, Devices & services, KV Store, the "KV Store" device, then the "Keys" entity, its settings, and turn on "Enabled". Home Assistant reloads the integration shortly after.
+
+Its state is the number of keys. Its attribute `namespaces` lists, for each namespace, each key with its expiry time as an ISO 8601 string in UTC, or `null` for a key without `ttl`. Values are never shown.
+
+```yaml
+state: "2"
+attributes:
+  namespaces:
+    notifications:
+      backup_failed: "2026-12-11T13:05:00+00:00"
+      disk_full: null
+```
+
+The sensor is updated right after each `set` and `delete`, and every 5 minutes. The recorder keeps its state, with long-term statistics, but not the `namespaces` attribute. To record nothing of it, exclude `sensor.kv_store_keys` in the recorder configuration, or leave it disabled.
 
 ## Actions
 
@@ -135,6 +154,8 @@ If the integration failed to set up (for example after installing an older versi
 - **Recorder.** Every action call fires a `call_service` event that holds its fields, the value included, and the recorder stores it unless that event type is excluded in its configuration (which excludes every action call, not only these).
 - **Delayed writes.** Changes are written to disk 10 s after the last change. A crash or a power cut loses what changed since the last 10 s without any `set` or `delete`, and a backup taken in that window may miss it. A normal restart loses nothing.
 - **No size limit.** The whole store is kept in memory and rewritten at each write, and the response of a whole namespace is copied into automation traces: keep values small.
+- **Sensor attribute.** The `namespaces` attribute of `sensor.kv_store_keys` has no size limit: it lists every key, and it is sent to every open frontend at each change. It is not recorded, but every user can see the key names and expiry times (never the values), and templates can read them. Leave the sensor disabled if that matters.
+- **Polling switch.** Turning off "Enable polling for changes" in the integration's system options stops the purge every 5 minutes and the sensor update that goes with it. Expired keys are still never returned, and are still removed at each `set` or `delete` and at startup.
 - **Do not edit `.storage/kv_store` by hand.** A malformed file makes the setup fail, or the actions fail later.
 
 ## Development

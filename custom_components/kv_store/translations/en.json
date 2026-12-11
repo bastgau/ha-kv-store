@@ -2,7 +2,19 @@
   "config": {
     "step": {
       "user": {
-        "description": "Set up KV Store? It adds the actions kv_store.set, kv_store.get and kv_store.delete, which store values that your automations can read back later."
+        "description": "Set up KV Store? It adds the actions kv_store.set, kv_store.get and kv_store.delete, which store values that your automations can read back later, and a diagnostic sensor that counts the keys."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "key_count": {
+        "name": "Keys",
+        "state_attributes": {
+          "namespaces": {
+            "name": "Keys and expiry times"
+          }
+        }
       }
     }
   },
