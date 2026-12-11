@@ -48,7 +48,10 @@ async def test_data_survives_reload(
 
 @pytest.mark.usefixtures("init_integration")
 async def test_ttl_expiry(hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory) -> None:
-    """A key with a ttl is served until it expires, then hidden, then dropped from the file with its empty namespace."""
+    """A key with a ttl is served until it expires, then hidden, then dropped from the file with its empty namespace.
+
+    An expired key is also dropped by the 5-minute refresh alone, while the sensor is disabled.
+    """
     with pytest.raises(probatio.Invalid):  # a ttl of 0 must not create a permanent key
         await async_set(hass, "ns", "zero", "never stored", ttl=0)
     await async_set(hass, "ns", "short", "temporary", ttl=60)
@@ -71,6 +74,21 @@ async def test_ttl_expiry(hass: HomeAssistant, hass_storage: dict[str, Any], fre
         "ns": {"long": {"value": "permanent", "expires_at": None}},
         "other": {"key": {"value": 1, "expires_at": None}},
     }
+
+    # No action call from here on: only the coordinator refresh can purge.
+    await async_set(hass, "late", "key", "temporary", ttl=60)
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert "late" in hass_storage["kv_store"]["data"]["namespaces"]
+
+    freezer.tick(timedelta(minutes=5))
+    async_fire_time_changed(hass)  # the refresh purges the expired key and schedules the save
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert "late" not in hass_storage["kv_store"]["data"]["namespaces"]
 
 
 async def test_actions_after_unload_and_remove(
