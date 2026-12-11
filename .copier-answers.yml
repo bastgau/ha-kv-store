@@ -1,0 +1,18 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v0.27.1
+_src_path: gh:bastgau/ha-dev-environment
+author_email: contact@bastiengautier.com
+author_name: Bastien Gautier
+client_package: ''
+copyright_year: 2026
+coverage_fail_under: 95
+description: Persistent key/value store for Home Assistant, read and written through
+    actions.
+github_owner: bastgau
+ha_minimum_version: 2026.11.0
+has_card: false
+integration_domain: kv_store
+integration_name: KV Store
+python_requires: '>=3.14.2,<3.15'
+python_version: '3.14'
+repo_name: ha-kv-store

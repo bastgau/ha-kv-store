@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "sensor": {
+      "key_count": { "default": "mdi:database" }
+    }
+  },
+  "services": {
+    "delete": { "service": "mdi:database-remove" },
+    "get": { "service": "mdi:database-search" },
+    "set": { "service": "mdi:database-edit" }
+  }
+}
